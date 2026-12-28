@@ -218,35 +218,20 @@ local function submit_text(text, callback)
   end)
 end
 
--- Open a floating scratch buffer for composing a prompt. Submit with <C-s>
+-- Open a prompt buffer in a regular split window. Submit with <C-s>
 -- (or <CR> in normal mode); cancel with <C-c> or :q.
 ---@param opts { title?: string, allow_empty?: boolean }
 ---@param on_submit fun(text: string)
 local function open_prompt_buffer(opts, on_submit)
-  local buf = vim.api.nvim_create_buf(false, true)
+  local buf = vim.api.nvim_create_buf(true, false)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].swapfile = false
   vim.bo[buf].filetype = "oc-snack-prompt"
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
 
-  local columns = math.max(vim.o.columns, 20)
-  local lines = math.max(vim.o.lines, 8)
-  local width = math.max(20, math.min(columns - 4, 80))
-  local height = math.max(5, math.min(lines - 4, math.floor(lines * 0.3)))
-  local row = math.max(0, math.floor((lines - height) / 2) - 1)
-  local col = math.max(0, math.floor((columns - width) / 2))
-
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor",
-    row = row,
-    col = col,
-    width = width,
-    height = height,
-    style = "minimal",
-    border = "rounded",
-    title = " " .. (opts.title or "OpenCode prompt") .. " ",
-    title_pos = "center",
-  })
+  vim.cmd("botright split")
+  local win = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_buf(win, buf)
   vim.wo[win].wrap = true
   vim.wo[win].cursorline = true
 

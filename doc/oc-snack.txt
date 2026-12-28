@@ -77,13 +77,13 @@ COMMANDS                                                  *oc-snack-commands*
 ==============================================================================
 PROMPT BUFFER                                        *oc-snack-prompt-buffer*
 
-When no prompt text is given, the prompt is composed in a floating scratch
-buffer with normal editing and multiple lines.
+When no prompt text is given, the prompt is composed in a regular buffer
+opened in a split window with normal editing and multiple lines.
 
   <C-s>            Submit the prompt (insert or normal mode)
   <CR>             Submit the prompt (normal mode)
   <C-c>            Cancel the prompt (insert or normal mode)
-  :q               Cancel the prompt (closes the floating window)
+  :q               Cancel the prompt (closes the split window)
 
 In prompt_visual(), an empty prompt submits just the attached selection.
 
