@@ -1,0 +1,175 @@
+# oc-snack.nvim
+
+A small, dependency-free Neovim plugin for [OpenCode](https://opencode.ai/) (V2).
+
+The plugin does not install any keymaps. It exposes Lua functions and commands
+that you can bind however you like.
+
+## Requirements
+
+- Neovim 0.10+ (uses `vim.system`, `vim.json`, `vim.base64`, and `vim.ui`)
+- `curl` in `PATH`
+- OpenCode V2 with its background service available (start it with
+  `opencode service start` if needed)
+
+## Installation
+
+Install `oc-snack.nvim` with any plugin manager (or add the repository to your
+`runtimepath`/`packpath`). No plugin-manager-specific configuration is needed.
+
+Then add this to your Neovim config (`init.lua` or a file sourced from it):
+
+```lua
+local oc = require("oc-snack")
+
+-- Optional: configure the plugin. All fields have sensible defaults.
+oc.setup({
+  session = {
+    scope = "directory",
+  },
+})
+
+-- Keymaps are intentionally not installed by the plugin; set them yourself.
+vim.keymap.set("n", "<leader>ap", function()
+  oc.prompt()
+end, { desc = "OpenCode: submit prompt" })
+
+vim.keymap.set("x", "<leader>ap", function()
+  oc.prompt_visual()
+end, { desc = "OpenCode: submit prompt with selection" })
+
+vim.keymap.set("n", "<leader>as", function()
+  oc.select_session()
+end, { desc = "OpenCode: select session" })
+
+vim.keymap.set("n", "<leader>an", function()
+  oc.new_session()
+end, { desc = "OpenCode: new session" })
+
+vim.keymap.set("n", "<leader>ao", function()
+  oc.open_web()
+end, { desc = "OpenCode: open web client" })
+```
+
+Calling `setup()` is optional when the defaults are enough; loading the plugin
+registers the commands automatically.
+
+## Try it out with the e2e harness
+
+From a checkout of this repository, launch a clean Neovim instance (`--clean`)
+with only `oc-snack.nvim` loaded, the mappings above configured, and leader set
+to `Space`:
+
+```sh
+./scripts/e2e.sh
+```
+
+Useful variants:
+
+```sh
+./scripts/e2e.sh /path/to/project   # run in a specific project directory
+./scripts/e2e.sh --sandbox          # run in a fresh temp dir with a demo file
+./scripts/e2e.sh --check            # headless smoke check (mappings/commands/API)
+```
+
+In the launched instance, `:checkhealth oc-snack` verifies the connection to
+the OpenCode service. The harness does not modify your Neovim config.
+
+## Commands
+
+| Command                          | Description                                        |
+| -------------------------------- | -------------------------------------------------- |
+| `:OpenCodePrompt [text]`         | Submit a prompt (opens a prompt buffer when omitted) |
+| `:OpenCodeSessions`              | Pick an OpenCode session                            |
+| `:OpenCodeNew`                   | Create a new session in the current directory       |
+| `:OpenCodeOpen`                  | Open the current session in the web client          |
+
+When no prompt text is given (or when `oc.prompt()` / `oc.prompt_visual()` is
+called without text), the prompt is composed in a floating scratch buffer. You
+can use normal and insert mode editing there, including multiple lines.
+
+- `<C-s>` (insert or normal mode) or `<CR>` (normal mode) submits the prompt.
+- `<C-c>` (or closing the buffer with `:q`) cancels it.
+- In `prompt_visual()`, an empty prompt submits just the attached selection.
+
+## Configuration
+
+```lua
+require("oc-snack").setup({
+  -- Normally discovered automatically from OpenCode's service state file
+  -- (~/.local/state/opencode/service.json or $XDG_STATE_HOME/opencode/service.json).
+  url = nil,
+  password = nil,
+  timeout = 30000, -- milliseconds for API requests
+  notify = true,
+
+  session = {
+    -- Directory for new sessions. Defaults to Neovim's working directory.
+    directory = nil,
+    -- Optional agent / model used when creating sessions.
+    agent = nil,
+    -- "provider/model" (optionally "provider/model#variant") or
+    -- { providerID = "...", id = "...", variant = "..." }.
+    model = nil,
+    -- "directory": sessions in the current directory (falling back to all
+    -- recent sessions if none are found there). "all": always list all recent
+    -- sessions.
+    scope = "directory",
+    limit = 100, -- max sessions returned by the picker
+  },
+
+  web = {
+    -- Include the local service password in the browser URL so the web client
+    -- signs in automatically. Set to false if you prefer relying on the
+    -- browser's existing OpenCode login.
+    include_password = true,
+    -- Optional command prefix passed to vim.ui.open (e.g. { "open", "-a", "Safari" }).
+    open_cmd = nil,
+  },
+})
+```
+
+## How it works
+
+- **Server discovery**: reads the OpenCode V2 background service endpoint and
+  password from `$XDG_STATE_HOME/opencode/service.json` (falling back to
+  `$XDG_CONFIG_HOME/opencode/service.json`). You can also set `url`/`password`
+  in `setup()`, or use the `OPENCODE_SERVER` / `OPENCODE_SERVER_URL` and
+  `OPENCODE_SERVER_PASSWORD` environment variables.
+- **Prompting**: composes multi-line prompts in a scratch prompt buffer, then
+  sends `POST /api/session/:id/prompt`. If no session is selected yet, a new
+  session is created in the current directory first.
+- **Session picker**: lists top-level, non-archived sessions for the current
+  directory (`GET /api/session?directory=...`, falling back to all recent
+  sessions when none are found there) and uses `vim.ui.select`, so pickers like
+  `snacks.nvim`, Telescope, or fzf-lua can be used if configured.
+- **New session**: creates a session at the current directory with
+  `POST /api/session`.
+- **Web client**: opens `/session/<id>` (plus the local password when
+  `web.include_password` is enabled) using `vim.ui.open`.
+
+All requests run asynchronously and report failures through `vim.notify`.
+
+## Lua API
+
+```lua
+local oc = require("oc-snack")
+
+oc.setup(opts)
+oc.prompt("Explain this function", function(err, session) end)
+oc.prompt() -- opens a prompt buffer
+oc.prompt_visual() -- opens a prompt buffer and attaches the visual selection
+oc.new_session()
+oc.select_session(function(err, session) end)
+oc.open_web()
+
+oc.get_current_session()
+oc.get_current_session_id()
+oc.web_url()
+```
+
+## Health check
+
+```vim
+:checkhealth oc-snack
+```

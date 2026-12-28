@@ -1,0 +1,117 @@
+*oc-snack.txt*  Neovim integration with OpenCode
+
+==============================================================================
+INTRODUCTION                                                     *oc-snack*
+
+oc-snack.nvim connects Neovim to an OpenCode V2 background service.
+
+The plugin does not create any keymaps. It exposes Lua functions and commands;
+see |oc-snack-keymaps| for a recommended mapping setup.
+
+==============================================================================
+REQUIREMENTS                                                 *oc-snack-req*
+
+- Neovim 0.10+
+- curl in $PATH
+- OpenCode V2 background service (see `opencode service start`)
+
+==============================================================================
+SETUP                                                        *oc-snack-setup*
+
+Install the plugin with any plugin manager (or add it to your
+'runtimepath'/'packpath'), then configure it from your Neovim config.
+Calling setup() is optional; loading the plugin registers the commands.
+Example: >
+
+  local oc = require("oc-snack")
+
+  oc.setup({
+    url = nil,          -- auto-discovered from service.json
+    password = nil,     -- auto-discovered from service.json
+    timeout = 30000,
+    notify = true,
+    session = {
+      directory = nil,
+      agent = nil,
+      model = nil,
+      scope = "directory",
+      limit = 100,
+    },
+    web = {
+      include_password = true,
+      open_cmd = nil,
+    },
+  })
+<
+==============================================================================
+KEYMAPS                                                    *oc-snack-keymaps*
+
+No keymaps are installed by default. Example mappings: >
+
+  local oc = require("oc-snack")
+
+  vim.keymap.set("n", "<leader>ap", function()
+    oc.prompt()
+  end, { desc = "OpenCode: submit prompt" })
+  vim.keymap.set("x", "<leader>ap", function()
+    oc.prompt_visual()
+  end, { desc = "OpenCode: submit prompt with selection" })
+  vim.keymap.set("n", "<leader>as", function()
+    oc.select_session()
+  end, { desc = "OpenCode: select session" })
+  vim.keymap.set("n", "<leader>an", function()
+    oc.new_session()
+  end, { desc = "OpenCode: new session" })
+  vim.keymap.set("n", "<leader>ao", function()
+    oc.open_web()
+  end, { desc = "OpenCode: open web client" })
+<
+==============================================================================
+COMMANDS                                                  *oc-snack-commands*
+
+:OpenCodePrompt [text]   Submit a prompt (opens a prompt buffer when no text)
+:OpenCodeSessions        Select an OpenCode session
+:OpenCodeNew             Create a new session in the current directory
+:OpenCodeOpen            Open the current session in the web client
+
+==============================================================================
+PROMPT BUFFER                                        *oc-snack-prompt-buffer*
+
+When no prompt text is given, the prompt is composed in a floating scratch
+buffer with normal editing and multiple lines.
+
+  <C-s>            Submit the prompt (insert or normal mode)
+  <CR>             Submit the prompt (normal mode)
+  <C-c>            Cancel the prompt (insert or normal mode)
+  :q               Cancel the prompt (closes the floating window)
+
+In prompt_visual(), an empty prompt submits just the attached selection.
+
+==============================================================================
+E2E HARNESS                                              *oc-snack-e2e*
+
+From a checkout, scripts/e2e.sh launches a clean Neovim instance with the
+plugin loaded and the mappings from |oc-snack-keymaps| configured: >
+
+  ./scripts/e2e.sh
+  ./scripts/e2e.sh /path/to/project
+  ./scripts/e2e.sh --sandbox
+  ./scripts/e2e.sh --check
+<
+The leader key is set to Space for the e2e instance.
+
+==============================================================================
+LUA API                                                      *oc-snack-api*
+
+require("oc-snack").setup(opts)
+require("oc-snack").prompt([text], [callback]) -- opens a prompt buffer when no text
+require("oc-snack").prompt_visual([callback]) -- attaches the visual selection
+require("oc-snack").new_session()
+require("oc-snack").select_session([callback])
+require("oc-snack").open_web()
+require("oc-snack").get_current_session()
+require("oc-snack").get_current_session_id()
+require("oc-snack").set_current_session(session)
+require("oc-snack").web_url()
+
+vim:tw=78:ts=8:ft=help:norl:
