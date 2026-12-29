@@ -11,8 +11,7 @@ see |oc-snack-keymaps| for a recommended mapping setup.
 ==============================================================================
 REQUIREMENTS                                                 *oc-snack-req*
 
-- Neovim 0.10+
-- curl in $PATH
+- Neovim 0.12+
 - OpenCode V2 background service (see `opencode service start`)
 
 ==============================================================================

@@ -7,8 +7,7 @@ that you can bind however you like.
 
 ## Requirements
 
-- Neovim 0.10+ (uses `vim.system`, `vim.json`, `vim.base64`, and `vim.ui`)
-- `curl` in `PATH`
+- Neovim 0.12+ (uses `vim.net.request`, `vim.json`, `vim.base64`, and `vim.ui`)
 - OpenCode V2 with its background service available (start it with
   `opencode service start` if needed)
 
