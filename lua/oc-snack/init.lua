@@ -233,7 +233,6 @@ local function open_prompt_buffer(opts, on_submit)
   local win = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(win, buf)
   vim.wo[win].wrap = true
-  vim.wo[win].cursorline = true
 
   local done = false
 
