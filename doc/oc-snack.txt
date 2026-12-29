@@ -91,7 +91,12 @@ apply to the prompt buffer.
   <C-c>            Cancel the prompt (insert or normal mode)
   :q               Cancel the prompt (closes the split window)
 
-In prompt_visual(), an empty prompt submits just the attached selection.
+In prompt_visual(), the selected text and its file location are inserted into
+the prompt buffer immediately as editable Markdown: a `path:lines` location
+followed by a fenced code block. The cursor starts in insert mode on a blank
+line after the snippet so you can type an instruction below it, and only what
+remains in the buffer is submitted. Editing or deleting the citation removes
+it from the prompt.
 
 ==============================================================================
 SESSION VIEW                                                *oc-snack-view*
@@ -130,7 +135,7 @@ LUA API                                                      *oc-snack-api*
 
 require("oc-snack").setup(opts)
 require("oc-snack").prompt([text], [callback]) -- opens a prompt buffer when no text
-require("oc-snack").prompt_visual([callback]) -- attaches the visual selection
+require("oc-snack").prompt_visual([callback]) -- pre-fills selection and location
 require("oc-snack").new_session()
 require("oc-snack").select_session([callback])
 require("oc-snack").open_web()

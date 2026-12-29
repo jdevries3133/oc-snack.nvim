@@ -221,17 +221,20 @@ end
 
 -- Open a prompt buffer in a regular split window. Submit with <C-s>
 -- (or <CR> in normal mode); cancel with <C-c> or :q.
----@param opts { title?: string, allow_empty?: boolean }
+---@param opts { title?: string, allow_empty?: boolean, content?: string[] }
 ---@param on_submit fun(text: string)
 local function open_prompt_buffer(opts, on_submit)
   local buf = vim.api.nvim_create_buf(true, false)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].swapfile = false
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, opts.content or { "" })
 
   vim.cmd("botright split")
   local win = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(win, buf)
+  local last_line = vim.api.nvim_buf_line_count(buf)
+  local last_text = vim.api.nvim_buf_get_lines(buf, last_line - 1, last_line, false)[1] or ""
+  pcall(vim.api.nvim_win_set_cursor, win, { last_line, #last_text })
   -- Set the filetype after the buffer is shown in the prompt window so
   -- markdown ftplugins and user FileType autocmds (syntax, wrapping, etc.)
   -- apply to this window.
@@ -296,7 +299,8 @@ local function open_prompt_buffer(opts, on_submit)
     desc = "OpenCode: cancel prompt",
   })
 
-  -- Start in insert mode so the buffer behaves like a regular prompt.
+  -- Start in insert mode at the end of the buffer so typing appends after any
+  -- pre-filled content, such as a visual selection citation.
   vim.schedule(function()
     if
       not done
@@ -340,52 +344,81 @@ local function get_visual_selection()
   end
   local start_pos = vim.fn.getpos("v")
   local end_pos = vim.fn.getpos(".")
-
-  if vim.fn.exists("*getregion") == 1 then
-    local ok, lines = pcall(vim.fn.getregion, start_pos, end_pos, { type = mode })
-    if ok and type(lines) == "table" then
-      return table.concat(lines, "\n")
-    end
-  end
-
   local start_line, start_col = start_pos[2], start_pos[3]
   local end_line, end_col = end_pos[2], end_pos[3]
   if start_line > end_line then
     start_line, end_line = end_line, start_line
     start_col, end_col = end_col, start_col
   end
+
+  if vim.fn.exists("*getregion") == 1 then
+    local ok, lines = pcall(vim.fn.getregion, start_pos, end_pos, { type = mode })
+    if ok and type(lines) == "table" then
+      return table.concat(lines, "\n"), start_line, end_line
+    end
+  end
+
   local lines = vim.api.nvim_buf_get_lines(0, start_line - 1, end_line, false)
   if #lines == 0 then
-    return ""
+    return "", start_line, end_line
   end
   if mode == "V" then
-    return table.concat(lines, "\n")
+    return table.concat(lines, "\n"), start_line, end_line
   end
-  if #lines == 1 then
-    return lines[1]:sub(start_col, end_col)
+  if start_line == end_line then
+    return lines[1]:sub(start_col, end_col), start_line, end_line
   end
   lines[1] = lines[1]:sub(start_col)
   lines[#lines] = lines[#lines]:sub(1, end_col)
-  return table.concat(lines, "\n")
+  return table.concat(lines, "\n"), start_line, end_line
 end
 
---- Submit a prompt with the current visual selection attached as context.
+local function format_citation(source_buf, selection, start_line, end_line)
+  local name = vim.api.nvim_buf_get_name(source_buf)
+  if name == "" then
+    name = "[No Name]"
+  else
+    name = vim.fn.fnamemodify(name, ":.")
+  end
+  local location = start_line == end_line
+      and (name .. ":" .. tostring(start_line))
+    or (name .. ":" .. tostring(start_line) .. "-" .. tostring(end_line))
+
+  local filetype = vim.bo[source_buf].filetype
+  local language = type(filetype) == "string" and filetype or ""
+  local max_run = 0
+  for run in selection:gmatch("`+") do
+    if #run > max_run then
+      max_run = #run
+    end
+  end
+  local fence = string.rep("`", math.max(3, max_run + 1))
+
+  local lines = { location, "", fence .. language }
+  for line in (selection .. "\n"):gmatch("(.-)\n") do
+    table.insert(lines, line)
+  end
+  table.insert(lines, fence)
+  table.insert(lines, "")
+  return lines
+end
+
+--- Open a prompt buffer containing the current visual selection and its
+--- source location as editable Markdown. Only what remains in the buffer is
+--- submitted, so editing or removing the citation controls what is sent.
 ---@param callback? fun(err: string|nil, session: table|nil)
 function M.prompt_visual(callback)
-  local selection = get_visual_selection()
+  local source_buf = vim.api.nvim_get_current_buf()
+  local selection, start_line, end_line = get_visual_selection()
   if vim.trim(selection) == "" then
     return M.prompt(nil, callback)
   end
+  local content = format_citation(source_buf, selection, start_line, end_line)
   open_prompt_buffer({
-    title = "OpenCode prompt (selection will be attached)",
-    allow_empty = true,
+    title = "OpenCode prompt",
+    content = content,
   }, function(input)
-    local instruction = vim.trim(input)
-    local text = instruction == "" and selection or (instruction .. "\n\n" .. selection)
-    if vim.trim(text) == "" then
-      return
-    end
-    submit_text(text, callback)
+    submit_text(input, callback)
   end)
 end
 

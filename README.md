@@ -97,7 +97,12 @@ wrapping, and other FileType settings apply.
 
 - `<C-s>` (insert or normal mode) or `<CR>` (normal mode) submits the prompt.
 - `<C-c>` (or closing the buffer with `:q`) cancels it.
-- In `prompt_visual()`, an empty prompt submits just the attached selection.
+- In `prompt_visual()`, the selected text and its file location are inserted
+  into the prompt buffer immediately as an editable Markdown citation (a
+  `path:lines` location followed by a fenced code block). The cursor starts in
+  insert mode on a blank line after the snippet so you can type an instruction
+  below it, and only what remains in the buffer is submitted; editing or
+  deleting the citation removes it from the prompt.
 
 ## Session view
 
@@ -182,7 +187,7 @@ local oc = require("oc-snack")
 oc.setup(opts)
 oc.prompt("Explain this function", function(err, session) end)
 oc.prompt() -- opens a prompt buffer
-oc.prompt_visual() -- opens a prompt buffer and attaches the visual selection
+oc.prompt_visual() -- opens a prompt buffer pre-filled with the visual selection and location
 oc.new_session()
 oc.select_session(function(err, session) end)
 oc.open_web()
