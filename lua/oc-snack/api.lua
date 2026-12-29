@@ -70,6 +70,77 @@ function M.create_session(opts, callback)
   end)
 end
 
+--- List all messages in a session, oldest first. Follows pagination cursors
+--- until the whole timeline has been fetched.
+---@param session_id string
+---@param opts? { limit?: integer }
+---@param callback fun(err: string|nil, messages: table[]|nil)
+function M.list_messages(session_id, opts, callback)
+  if type(opts) == "function" then
+    callback = opts
+    opts = {}
+  end
+  opts = opts or {}
+  callback = callback or noop
+  local limit = tonumber(opts.limit) or 200
+  limit = math.max(1, math.min(200, math.floor(limit)))
+
+  local messages = {}
+  local seen_items = {}
+  local seen_cursors = {}
+
+  local function fetch(cursor)
+    local query = { "limit=" .. tostring(limit) }
+    if cursor and cursor ~= "" then
+      table.insert(query, "cursor=" .. encode(cursor))
+    else
+      table.insert(query, "order=asc")
+    end
+    local path = "/api/session/" .. encode(session_id) .. "/message?" .. table.concat(query, "&")
+
+    client.request("GET", path, nil, function(err, data)
+      if err then
+        return callback(err)
+      end
+      local page = type(data) == "table" and data.data or nil
+      if type(page) ~= "table" then
+        return callback("OpenCode returned an unexpected response when listing messages")
+      end
+
+      local added = 0
+      for _, message in ipairs(page) do
+        local id = type(message) == "table" and message.id or nil
+        if type(id) == "string" then
+          if not seen_items[id] then
+            seen_items[id] = true
+            table.insert(messages, message)
+            added = added + 1
+          end
+        else
+          table.insert(messages, message)
+          added = added + 1
+        end
+      end
+
+      local next_cursor = type(data.cursor) == "table" and data.cursor.next or nil
+      if
+        #page > 0
+        and added > 0
+        and type(next_cursor) == "string"
+        and next_cursor ~= ""
+        and not seen_cursors[next_cursor]
+      then
+        seen_cursors[next_cursor] = true
+        return fetch(next_cursor)
+      end
+
+      callback(nil, messages)
+    end)
+  end
+
+  fetch(nil)
+end
+
 --- Send a user prompt to a session. The request returns once the prompt is queued.
 ---@param session_id string
 ---@param text string

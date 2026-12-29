@@ -5,6 +5,7 @@
 
 local api = require("oc-snack.api")
 local client = require("oc-snack.client")
+local view = require("oc-snack.view")
 
 local M = {}
 
@@ -437,6 +438,57 @@ function M.select_session(callback)
   end)
 end
 
+--- Open a session's whole timeline in an editable markdown-like buffer in the
+--- current window (no split is created). The view keeps the readable detail
+--- level of the web timeline: prompts, responses, compact tool summaries, and
+--- timeline markers, without raw payloads or full tool output.
+---@param session? table|string Session table or ID (defaults to the current session)
+---@param callback? fun(err: string|nil, buf: integer|nil)
+function M.view(session, callback)
+  if type(session) == "function" then
+    callback = session
+    session = nil
+  end
+
+  local target
+  if type(session) == "string" and session ~= "" then
+    if state.session and state.session.id == session then
+      target = state.session
+    else
+      target = { id = session }
+    end
+  elseif type(session) == "table" and type(session.id) == "string" and session.id ~= "" then
+    target = session
+  else
+    target = state.session
+  end
+
+  if type(target) ~= "table" or type(target.id) ~= "string" or target.id == "" then
+    local err = "No current session. Select one with :OpenCodeSessions or create one with :OpenCodeNew."
+    notify(err, vim.log.levels.WARN)
+    if callback then
+      callback(err)
+    end
+    return
+  end
+
+  local win = vim.api.nvim_get_current_win()
+  api.list_messages(target.id, function(err, messages)
+    if err then
+      notify("Failed to load session timeline: " .. err, vim.log.levels.ERROR)
+      if callback then
+        callback(err)
+      end
+      return
+    end
+    local buf = view.open(win, target, messages)
+    notify("Loaded timeline for " .. session_name(target))
+    if callback then
+      callback(nil, buf)
+    end
+  end)
+end
+
 --- Build the web client URL for the current session.
 ---@return string|nil url
 ---@return string|nil err
@@ -494,6 +546,11 @@ local function define_commands()
   vim.api.nvim_create_user_command("OpenCodeOpen", function()
     M.open_web()
   end, { desc = "Open the OpenCode web client for the current session" })
+
+  vim.api.nvim_create_user_command("OpenCodeView", function(args)
+    local session_id = args.args and vim.trim(args.args) ~= "" and vim.trim(args.args) or nil
+    M.view(session_id)
+  end, { nargs = "?", desc = "View the current session timeline" })
 end
 
 --- Configure the plugin and register its user commands. Calling this is

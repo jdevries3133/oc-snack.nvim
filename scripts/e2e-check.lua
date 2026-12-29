@@ -18,13 +18,14 @@ for _, mapping in ipairs({
   { "n", " as" },
   { "n", " an" },
   { "n", " ao" },
+  { "n", " av" },
 }) do
   if vim.fn.maparg(mapping[2], mapping[1]) == "" then
     fail(("missing %s-mode mapping for %s"):format(mapping[1], mapping[2]))
   end
 end
 
-for _, command in ipairs({ "OpenCodePrompt", "OpenCodeSessions", "OpenCodeNew", "OpenCodeOpen" }) do
+for _, command in ipairs({ "OpenCodePrompt", "OpenCodeSessions", "OpenCodeNew", "OpenCodeOpen", "OpenCodeView" }) do
   if vim.fn.exists(":" .. command) ~= 2 then
     fail("missing :" .. command)
   end
