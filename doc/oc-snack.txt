@@ -135,7 +135,8 @@ SESSION VIEW                                                *oc-snack-view*
 view([session], [callback])
   Load the whole timeline of `session` (a session table or ID; defaults to
   the current session) and open it in the current window, replacing the
-  current buffer. No split is created.
+  current buffer. No split is created. Loading the timeline also marks the
+  session's latest idle transition as viewed, so the thread is read.
 
   The buffer is a plain, editable markdown scratch buffer with no folds or
   interactive widgets. It shows the session in chronological order at the

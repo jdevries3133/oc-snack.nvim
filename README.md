@@ -255,6 +255,8 @@ require("oc-snack").setup({
   `web.include_password` is enabled) using `vim.ui.open`.
 - **Timeline view**: follows message pagination to load the full session and
   renders it as an editable markdown-like scratch buffer in the current window.
+  Loading the timeline also marks the session's latest idle transition as
+  viewed, so the thread is read in OpenCode.
 
 All requests run asynchronously and report failures through `vim.notify`.
 

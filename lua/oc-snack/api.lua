@@ -155,7 +155,8 @@ function M.create_session(opts, callback)
 end
 
 --- List all messages in a session, oldest first. Follows pagination cursors
---- until the whole timeline has been fetched.
+--- until the whole timeline has been fetched, then marks the latest observed
+--- idle transition as viewed so the thread is read.
 ---@param session_id string
 ---@param opts? { limit?: integer }
 ---@param callback fun(err: string|nil, messages: table[]|nil)
@@ -172,6 +173,19 @@ function M.list_messages(session_id, opts, callback)
   local messages = {}
   local seen_items = {}
   local seen_cursors = {}
+  local last_idle_at
+
+  local function finish()
+    if last_idle_at == nil then
+      return callback(nil, messages)
+    end
+    -- Viewing the timeline acknowledges the idle transition it contains.
+    -- Mark-read failures should not prevent the messages from being returned.
+    local view_path = "/api/session/" .. encode(session_id) .. "/view"
+    client.request("POST", view_path, { idle = last_idle_at }, function()
+      callback(nil, messages)
+    end)
+  end
 
   local function fetch(cursor)
     local query = { "limit=" .. tostring(limit) }
@@ -204,6 +218,12 @@ function M.list_messages(session_id, opts, callback)
           table.insert(messages, message)
           added = added + 1
         end
+        if type(message) == "table" and message.type == "idle" then
+          local created = type(message.time) == "table" and message.time.created or nil
+          if type(created) == "number" and (last_idle_at == nil or created > last_idle_at) then
+            last_idle_at = created
+          end
+        end
       end
 
       local next_cursor = type(data.cursor) == "table" and data.cursor.next or nil
@@ -218,7 +238,7 @@ function M.list_messages(session_id, opts, callback)
         return fetch(next_cursor)
       end
 
-      callback(nil, messages)
+      finish()
     end)
   end
 
