@@ -517,19 +517,31 @@ function M.view(session, callback)
   end
 
   local win = vim.api.nvim_get_current_win()
-  api.list_messages(target.id, function(err, messages)
-    if err then
-      notify("Failed to load session timeline: " .. err, vim.log.levels.ERROR)
+  api.get_session(target.id, function(session_err, session)
+    if session_err then
+      notify("Failed to load session timeline: " .. session_err, vim.log.levels.ERROR)
       if callback then
-        callback(err)
+        callback(session_err)
       end
       return
     end
-    local buf = view.open(win, target, messages)
-    notify("Loaded timeline for " .. session_name(target))
-    if callback then
-      callback(nil, buf)
+    if state.session and state.session.id == session.id then
+      state.session = session
     end
+    api.list_messages(session.id, function(err, messages)
+      if err then
+        notify("Failed to load session timeline: " .. err, vim.log.levels.ERROR)
+        if callback then
+          callback(err)
+        end
+        return
+      end
+      local buf = view.open(win, session, messages)
+      notify("Loaded timeline for " .. session_name(session))
+      if callback then
+        callback(nil, buf)
+      end
+    end)
   end)
 end
 

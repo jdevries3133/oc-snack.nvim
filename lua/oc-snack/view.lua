@@ -41,8 +41,7 @@ local function format_cost(cost)
   if type(cost) ~= "number" then
     return nil
   end
-  local text = string.format("%.6f", cost):gsub("0+$", ""):gsub("%.$", "")
-  return "$" .. text
+  return string.format("$%.2f", cost)
 end
 
 local function format_model(model)

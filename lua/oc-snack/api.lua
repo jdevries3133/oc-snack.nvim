@@ -38,6 +38,24 @@ function M.list_sessions(opts, callback)
   end)
 end
 
+--- Fetch a single session, including its current aggregate cost and token usage.
+---@param session_id string
+---@param callback fun(err: string|nil, session: table|nil)
+function M.get_session(session_id, callback)
+  callback = callback or noop
+  local path = "/api/session/" .. encode(session_id)
+  client.request("GET", path, nil, function(err, data)
+    if err then
+      return callback(err)
+    end
+    local session = type(data) == "table" and (data.data or data) or nil
+    if type(session) ~= "table" or type(session.id) ~= "string" then
+      return callback("OpenCode returned an unexpected response when loading the session")
+    end
+    callback(nil, session)
+  end)
+end
+
 --- Create a new session at the given location.
 ---@param opts { directory?: string, title?: string, agent?: string, model?: table }
 ---@param callback fun(err: string|nil, session: table|nil)
