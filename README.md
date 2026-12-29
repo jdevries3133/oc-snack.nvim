@@ -7,8 +7,7 @@ that you can bind however you like.
 
 ## Requirements
 
-- Neovim 0.10+ (uses `vim.system`, `vim.json`, `vim.base64`, and `vim.ui`)
-- `curl` in `PATH`
+- Neovim 0.12+ (uses `vim.net.request`, `vim.json`, `vim.base64`, and `vim.ui`)
 - OpenCode V2 with its background service available (start it with
   `opencode service start` if needed)
 
@@ -53,6 +52,10 @@ end, { desc = "OpenCode: open web client" })
 vim.keymap.set("n", "<leader>av", function()
   oc.view()
 end, { desc = "OpenCode: view session timeline" })
+
+vim.keymap.set("n", "<leader>az", function()
+  oc.zoing()
+end, { desc = "OpenCode: zoing (new worktree session)" })
 ```
 
 Calling `setup()` is optional when the defaults are enough; loading the plugin
@@ -88,6 +91,7 @@ the OpenCode service. The harness does not modify your Neovim config.
 | `:OpenCodeNew`                   | Create a new session in the current directory       |
 | `:OpenCodeOpen`                  | Open the current session in the web client          |
 | `:OpenCodeView [session-id]`     | View the session timeline in the current window     |
+| `:OpenCodeZoing [text]`          | Start a zoing: prompt in a new session in a new worktree |
 
 When no prompt text is given (or when `oc.prompt()` / `oc.prompt_visual()` is
 called without text), the prompt is composed in a temporary Markdown file
@@ -107,6 +111,64 @@ FileType settings apply.
   insert mode on a blank line after the snippet so you can type an instruction
   below it, and only what remains in the buffer is submitted; editing or
   deleting the citation removes it from the prompt.
+
+## Zoing (new worktree session)
+
+A **zoing** is the plugin primitive for starting a fresh OpenCode session in a
+new git worktree with a prompt, while carrying a soft link to the previously
+selected session for user extensions. It is not an OpenCode session **fork**:
+in OpenCode, `session.fork` / `/fork` / `--fork` copies conversation history
+into a child session. A zoing follows OpenCode's `worktree` workflow
+(`opencode run --worktree`): create a worktree via `worktree.create`, create a
+new session at that worktree's location, then send the prompt.
+
+`oc.zoing()` opens the same Markdown prompt buffer as `oc.prompt()`. On submit
+it creates the worktree and session, sends the prompt, selects the new session,
+and invokes registered `after_zoing` handlers. Without text, it opens the
+prompt buffer; `oc.zoing("text")` submits directly.
+
+```lua
+oc.setup({
+  hooks = {
+    after_zoing = function(ctx)
+      -- ctx.session_id: new OpenCode session id
+      -- ctx.directory: session directory (worktree + subfolder)
+      -- ctx.prompt: submitted prompt text
+      -- ctx.previous_session_id: prior selection id (soft link)
+      -- ctx.location / ctx.project: source location and project
+
+      -- Example: start a detached tmux session running Neovim on the new
+      -- session's timeline.
+      local tmux_name = "zoing-" .. ctx.session_id:sub(-6)
+      local view_cmd = "lua require('oc-snack').view("
+        .. vim.json.encode(ctx.session_id)
+        .. ")"
+
+      vim.system({
+        "tmux",
+        "new-session",
+        "-d",
+        "-s",
+        tmux_name,
+        "-c",
+        ctx.directory,
+        "nvim",
+        "-c",
+        view_cmd,
+      }, { text = true }, function(result)
+        if result.code ~= 0 then
+          return vim.notify("zoing tmux failed: " .. tostring(result.stderr or ""), vim.log.levels.ERROR)
+        end
+        vim.notify(("zoing in %s (tmux attach -t %s)"):format(
+          ctx.directory,
+          tmux_name
+        ))
+        -- vim.system({ "tmux", "switch-client", "-t", tmux_name })
+      end)
+    end,
+  },
+})
+```
 
 ## Session view
 
@@ -157,6 +219,12 @@ require("oc-snack").setup({
     -- Optional command prefix passed to vim.ui.open (e.g. { "open", "-a", "Safari" }).
     open_cmd = nil,
   },
+
+  hooks = {
+    -- Called after a zoing creates its worktree and session and sends the
+    -- prompt. Receives a context table (see Zoing above).
+    after_zoing = nil,
+  },
 })
 ```
 
@@ -176,6 +244,10 @@ require("oc-snack").setup({
   `snacks.nvim`, Telescope, or fzf-lua can be used if configured.
 - **New session**: creates a session at the current directory with
   `POST /api/session`.
+- **Zoing**: resolves the current directory's project with `GET /api/location`,
+  creates a worktree with `POST /api/worktree`, creates a session at the
+  worktree's directory with `POST /api/session`, sends the prompt, then runs
+  `after_zoing` handlers.
 - **Web client**: opens `/session/<id>` (plus the local password when
   `web.include_password` is enabled) using `vim.ui.open`.
 - **Timeline view**: follows message pagination to load the full session and
@@ -192,6 +264,7 @@ oc.setup(opts)
 oc.prompt("Explain this function", function(err, session) end)
 oc.prompt() -- opens a prompt buffer
 oc.prompt_visual() -- opens a prompt buffer pre-filled with the visual selection and location
+oc.zoing([text_or_opts], [callback]) -- new worktree session; opens prompt buffer without text
 oc.new_session()
 oc.select_session(function(err, session) end)
 oc.open_web()

@@ -38,6 +38,72 @@ function M.list_sessions(opts, callback)
   end)
 end
 
+--- Resolve a directory to its OpenCode location and project.
+---@param directory string
+---@param callback fun(err: string|nil, location: table|nil)
+function M.get_location(directory, callback)
+  callback = callback or noop
+  if type(directory) ~= "string" or directory == "" then
+    vim.schedule(function()
+      callback("A directory is required to resolve an OpenCode location")
+    end)
+    return
+  end
+  local query = "location%5Bdirectory%5D=" .. encode(directory)
+  client.request("GET", "/api/location?" .. query, nil, function(err, data)
+    if err then
+      return callback(err)
+    end
+    local location = type(data) == "table" and (data.data or data) or nil
+    if
+      type(location) ~= "table"
+      or type(location.directory) ~= "string"
+      or type(location.project) ~= "table"
+      or type(location.project.id) ~= "string"
+    then
+      return callback("OpenCode returned an unexpected response when resolving the location")
+    end
+    callback(nil, location)
+  end)
+end
+
+--- Create a project worktree.
+---@param opts { projectID: string, from?: string, branch?: string, directory?: string, name?: string }
+---@param callback fun(err: string|nil, worktree: table|nil)
+function M.create_worktree(opts, callback)
+  opts = opts or {}
+  callback = callback or noop
+  if type(opts.projectID) ~= "string" or opts.projectID == "" then
+    vim.schedule(function()
+      callback("A projectID is required to create a worktree")
+    end)
+    return
+  end
+
+  local body = { projectID = opts.projectID }
+  for _, key in ipairs({ "from", "branch", "directory", "name" }) do
+    local value = opts[key]
+    if type(value) == "string" and value ~= "" then
+      body[key] = value
+    end
+  end
+
+  client.request("POST", "/api/worktree", body, function(err, data)
+    if err then
+      return callback(err)
+    end
+    local worktree = type(data) == "table" and (data.data or data) or nil
+    if
+      type(worktree) ~= "table"
+      or type(worktree.directory) ~= "string"
+      or worktree.directory == ""
+    then
+      return callback("OpenCode returned an unexpected response when creating a worktree")
+    end
+    callback(nil, worktree)
+  end)
+end
+
 --- Fetch a single session, including its current aggregate cost and token usage.
 ---@param session_id string
 ---@param callback fun(err: string|nil, session: table|nil)

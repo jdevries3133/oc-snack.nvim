@@ -29,13 +29,16 @@ end, { desc = "OpenCode: open web client" })
 vim.keymap.set("n", "<leader>av", function()
   oc.view()
 end, { desc = "OpenCode: view session timeline" })
+vim.keymap.set("n", "<leader>az", function()
+  oc.zoing()
+end, { desc = "OpenCode: zoing (new worktree session)" })
 
 local function notify_ready()
   if #vim.api.nvim_list_uis() == 0 then
     return
   end
   vim.notify(
-    "oc-snack e2e ready (leader = Space): <leader>ap prompt · <leader>as sessions · <leader>an new · <leader>ao web · <leader>av view · :checkhealth oc-snack",
+    "oc-snack e2e ready (leader = Space): <leader>ap prompt · <leader>as sessions · <leader>an new · <leader>ao web · <leader>av view · <leader>az zoing · :checkhealth oc-snack",
     vim.log.levels.INFO
   )
 end
