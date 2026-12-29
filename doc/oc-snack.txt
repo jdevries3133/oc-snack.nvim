@@ -41,6 +41,9 @@ Example: >
       include_password = true,
       open_cmd = nil,
     },
+    hooks = {
+      after_zoing = nil,
+    },
   })
 <
 ==============================================================================
@@ -68,6 +71,9 @@ No keymaps are installed by default. Example mappings: >
   vim.keymap.set("n", "<leader>av", function()
     oc.view()
   end, { desc = "OpenCode: view session timeline" })
+  vim.keymap.set("n", "<leader>az", function()
+    oc.zoing()
+  end, { desc = "OpenCode: zoing (new worktree session)" })
 <
 ==============================================================================
 COMMANDS                                                  *oc-snack-commands*
@@ -77,6 +83,7 @@ COMMANDS                                                  *oc-snack-commands*
 :OpenCodeNew             Create a new session in the current directory
 :OpenCodeOpen            Open the current session in the web client
 :OpenCodeView [id]       View the session timeline in the current window
+:OpenCodeZoing [text]    Start a zoing: prompt in a new session in a new worktree
 
 ==============================================================================
 PROMPT BUFFER                                        *oc-snack-prompt-buffer*
@@ -97,6 +104,26 @@ followed by a fenced code block. The cursor starts in insert mode on a blank
 line after the snippet so you can type an instruction below it, and only what
 remains in the buffer is submitted. Editing or deleting the citation removes
 it from the prompt.
+
+==============================================================================
+ZOING                                                         *oc-snack-zoing*
+
+A zoing is a fresh OpenCode session in a new git worktree plus a prompt, with
+a soft link to the previously selected session for user extensions. It is not
+an OpenCode session fork: OpenCode's `session.fork` / `/fork` / `--fork` copies
+conversation history. A zoing follows OpenCode's `worktree` workflow
+(`opencode run --worktree`): resolve the project location, create a worktree
+(`worktree.create`), create a session at that worktree's directory, send the
+prompt, and run `after_zoing` handlers.
+
+zoing([text_or_opts], [callback])
+  With no text, opens the same prompt buffer UI as prompt(). Options include
+  `name`, `branch`, `from`, `directory`, `title`, `agent` and `model`.
+  On success, callback receives (nil, session, context) and after_zoing
+  handlers receive the context table: session_id, directory, prompt,
+  previous_session_id, location, project.
+
+  Configure a handler statically via `setup({ hooks = { after_zoing = fn } })`.
 
 ==============================================================================
 SESSION VIEW                                                *oc-snack-view*
@@ -136,6 +163,7 @@ LUA API                                                      *oc-snack-api*
 require("oc-snack").setup(opts)
 require("oc-snack").prompt([text], [callback]) -- opens a prompt buffer when no text
 require("oc-snack").prompt_visual([callback]) -- pre-fills selection and location
+require("oc-snack").zoing([text_or_opts], [callback]) -- new worktree session
 require("oc-snack").new_session()
 require("oc-snack").select_session([callback])
 require("oc-snack").open_web()

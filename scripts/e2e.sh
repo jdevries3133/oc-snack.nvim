@@ -19,6 +19,7 @@ Launch a clean Neovim instance with oc-snack.nvim loaded and these mappings:
   <leader>an  new session
   <leader>ao  open the web client
   <leader>av  view the session timeline in the current window
+  <leader>az  zoing (prompt in a new worktree session)
 
 The leader is set to Space for the e2e instance.
 

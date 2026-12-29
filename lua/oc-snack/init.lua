@@ -36,6 +36,12 @@ local defaults = {
     -- Optional command prefix for opening URLs (passed to vim.ui.open).
     open_cmd = nil,
   },
+
+  hooks = {
+    -- Called after zoing has created a worktree and session and
+    -- submitted the prompt. Receives a context table; see README.md.
+    after_zoing = nil,
+  },
 }
 
 M.config = vim.deepcopy(defaults)
@@ -52,8 +58,7 @@ local function notify(message, level)
   vim.notify("OpenCode: " .. tostring(message), level or vim.log.levels.INFO)
 end
 
-local function session_directory()
-  local dir = M.config.session and M.config.session.directory
+local function expand_directory(dir)
   if type(dir) == "function" then
     dir = dir()
   end
@@ -63,6 +68,36 @@ local function session_directory()
     return expanded ~= "" and expanded or "/"
   end
   return vim.fn.getcwd()
+end
+
+local function session_directory()
+  return expand_directory(M.config.session and M.config.session.directory)
+end
+
+local function relative_subpath(base, directory)
+  if type(base) ~= "string" or type(directory) ~= "string" or base == "" or directory == "" then
+    return nil
+  end
+  base = base:gsub("/+$", "")
+  directory = directory:gsub("/+$", "")
+  if directory == base then
+    return nil
+  end
+  local prefix = base == "/" and "/" or (base .. "/")
+  if directory:sub(1, #prefix) == prefix then
+    local rel = directory:sub(#prefix + 1)
+    if rel ~= "" then
+      return rel
+    end
+  end
+  return nil
+end
+
+local function join_path(root, rel)
+  if type(rel) ~= "string" or rel == "" then
+    return root
+  end
+  return root:gsub("/+$", "") .. "/" .. rel
 end
 
 local function parse_model(model)
@@ -423,6 +458,179 @@ function M.prompt_visual(callback)
   end)
 end
 
+local function configured_after_zoing_handlers()
+  local handlers = {}
+  local configured = M.config.hooks and M.config.hooks.after_zoing
+  if type(configured) == "function" then
+    table.insert(handlers, configured)
+  elseif type(configured) == "table" then
+    for _, handler in ipairs(configured) do
+      if type(handler) == "function" then
+        table.insert(handlers, handler)
+      end
+    end
+  end
+  return handlers
+end
+
+local function run_after_zoing(context)
+  for _, handler in ipairs(configured_after_zoing_handlers()) do
+    local ok, err = pcall(handler, context)
+    if not ok then
+      notify(
+        "after_zoing handler failed: " .. tostring(err),
+        vim.log.levels.ERROR
+      )
+    end
+  end
+end
+
+local function submit_worktree_text(text, opts, callback)
+  local base_directory = expand_directory(
+    opts.directory or (M.config.session and M.config.session.directory)
+  )
+  local previous_session = state.session
+
+  local function fail(message, raw_err)
+    notify(message, vim.log.levels.ERROR)
+    if callback then
+      callback(raw_err or message)
+    end
+  end
+
+  api.get_location(base_directory, function(location_err, location)
+    if location_err then
+      return fail("Failed to resolve worktree location: " .. location_err, location_err)
+    end
+    local project = location.project
+    local worktree_opts = {
+      projectID = project.id,
+      from = type(opts.from) == "string" and opts.from ~= ""
+          and expand_directory(opts.from)
+        or project.directory
+        or location.directory,
+      name = opts.name,
+      branch = opts.branch,
+      directory = opts.worktree_directory,
+    }
+
+    api.create_worktree(worktree_opts, function(worktree_err, worktree)
+      if worktree_err then
+        return fail("Failed to create worktree: " .. worktree_err, worktree_err)
+      end
+      local root = worktree.directory
+      local subpath = relative_subpath(
+        project.directory or project.canonical or location.directory,
+        location.directory
+      )
+
+      local function finish(effective_directory)
+        local session_opts = {
+          directory = effective_directory,
+          title = opts.title,
+          agent = opts.agent or (M.config.session and M.config.session.agent) or nil,
+          model = parse_model(
+            opts.model or (M.config.session and M.config.session.model)
+          ),
+        }
+        api.create_session(session_opts, function(session_err, session)
+          if session_err then
+            return fail("Failed to create session in worktree: " .. session_err, session_err)
+          end
+          state.session = session
+          api.send_prompt(session.id, text, function(prompt_err)
+            if prompt_err then
+              return fail("Failed to send prompt: " .. prompt_err, prompt_err)
+            end
+            notify("Prompt sent to new worktree session: " .. session_name(session))
+            local context = {
+              session_id = session.id,
+              directory = effective_directory,
+              prompt = text,
+              previous_session_id = previous_session and previous_session.id or nil,
+              location = location,
+              project = project,
+            }
+            run_after_zoing(context)
+            if callback then
+              callback(nil, session, context)
+            end
+          end)
+        end)
+      end
+
+      if subpath then
+        local candidate = join_path(root, subpath)
+        api.get_location(candidate, function(subpath_err, sublocation)
+          if
+            subpath_err
+            or type(sublocation) ~= "table"
+            or type(sublocation.directory) ~= "string"
+          then
+            finish(root)
+          else
+            finish(sublocation.directory)
+          end
+        end)
+      else
+        finish(root)
+      end
+    end)
+  end)
+end
+
+--- Prompt in a new OpenCode session in a new worktree (equivalent to
+--- OpenCode's `opencode run --worktree`). With no text, opens the same prompt
+--- buffer UI as `prompt()`. On submit it creates a worktree for the current
+--- project, creates a new session in that worktree, sends the prompt, and runs
+--- registered `after_zoing` handlers.
+---
+--- Options: `text` (submit directly instead of opening the prompt buffer),
+--- `name` / `branch` (worktree name / branch), `from` (source checkout),
+--- `directory` (directory whose project is used; defaults to session
+--- directory), `title`, `agent`, `model`.
+---@param text_or_opts string|table|nil
+---@param opts_or_callback table|fun(err: string|nil, session: table|nil, context: table|nil)|nil
+---@param callback? fun(err: string|nil, session: table|nil, context: table|nil)
+function M.zoing(text_or_opts, opts_or_callback, callback)
+  local opts = {}
+  if type(text_or_opts) == "string" then
+    opts.text = text_or_opts
+    if type(opts_or_callback) == "table" then
+      for key, value in pairs(opts_or_callback) do
+        opts[key] = value
+      end
+      if opts.text == nil or opts.text == "" then
+        opts.text = text_or_opts
+      end
+    elseif type(opts_or_callback) == "function" then
+      callback = opts_or_callback
+    end
+  elseif type(text_or_opts) == "table" then
+    for key, value in pairs(text_or_opts) do
+      opts[key] = value
+    end
+    if type(opts_or_callback) == "function" then
+      callback = opts_or_callback
+    end
+  elseif type(text_or_opts) == "function" then
+    callback = text_or_opts
+  elseif type(opts_or_callback) == "function" then
+    callback = opts_or_callback
+  end
+
+  if type(opts.text) == "string" then
+    if vim.trim(opts.text) == "" then
+      return
+    end
+    return submit_worktree_text(opts.text, opts, callback)
+  end
+
+  open_prompt_buffer({ title = "OpenCode zoing" }, function(input)
+    submit_worktree_text(input, opts, callback)
+  end)
+end
+
 --- List OpenCode sessions and let the user pick one.
 ---@param callback? fun(err: string|nil, session: table|nil)
 function M.select_session(callback)
@@ -591,6 +799,11 @@ local function define_commands()
       M.prompt()
     end
   end, { nargs = "*", desc = "Submit a prompt to OpenCode" })
+
+  vim.api.nvim_create_user_command("OpenCodeZoing", function(args)
+    local text = args.args and vim.trim(args.args) ~= "" and args.args or nil
+    M.zoing(text)
+  end, { nargs = "*", desc = "Prompt in a new OpenCode session in a new worktree" })
 
   vim.api.nvim_create_user_command("OpenCodeSessions", function()
     M.select_session()
