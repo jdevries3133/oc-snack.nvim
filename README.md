@@ -49,6 +49,10 @@ end, { desc = "OpenCode: new session" })
 vim.keymap.set("n", "<leader>ao", function()
   oc.open_web()
 end, { desc = "OpenCode: open web client" })
+
+vim.keymap.set("n", "<leader>av", function()
+  oc.view()
+end, { desc = "OpenCode: view session timeline" })
 ```
 
 Calling `setup()` is optional when the defaults are enough; loading the plugin
@@ -83,6 +87,7 @@ the OpenCode service. The harness does not modify your Neovim config.
 | `:OpenCodeSessions`              | Pick an OpenCode session                            |
 | `:OpenCodeNew`                   | Create a new session in the current directory       |
 | `:OpenCodeOpen`                  | Open the current session in the web client          |
+| `:OpenCodeView [session-id]`     | View the session timeline in the current window     |
 
 When no prompt text is given (or when `oc.prompt()` / `oc.prompt_visual()` is
 called without text), the prompt is composed in a regular buffer opened in a
@@ -92,6 +97,21 @@ multiple lines.
 - `<C-s>` (insert or normal mode) or `<CR>` (normal mode) submits the prompt.
 - `<C-c>` (or closing the buffer with `:q`) cancels it.
 - In `prompt_visual()`, an empty prompt submits just the attached selection.
+
+## Session view
+
+`oc.view()` (or `:OpenCodeView`) loads the whole session timeline and opens it
+in the current window, replacing the current buffer instead of creating a
+split. The buffer is a plain, editable markdown scratch buffer with no folds or
+other interactive elements. It keeps the same readable level of detail as the
+web timeline without dumping raw payloads: user prompts and attachments,
+assistant responses, compact tool activity summaries (commands, files,
+searches, result counts and errors), compaction summaries, and timeline
+markers are shown in chronological order. Reasoning text, full tool outputs,
+diffs, metadata and raw payloads stay in the web client; open it with
+`:OpenCodeOpen` when you want the exhaustive detail. Code snippets and text can
+be edited in place, for example to tweak a snippet or rework text into the next
+prompt.
 
 ## Configuration
 
@@ -148,6 +168,8 @@ require("oc-snack").setup({
   `POST /api/session`.
 - **Web client**: opens `/session/<id>` (plus the local password when
   `web.include_password` is enabled) using `vim.ui.open`.
+- **Timeline view**: follows message pagination to load the full session and
+  renders it as an editable markdown-like scratch buffer in the current window.
 
 All requests run asynchronously and report failures through `vim.notify`.
 
@@ -163,6 +185,7 @@ oc.prompt_visual() -- opens a prompt buffer and attaches the visual selection
 oc.new_session()
 oc.select_session(function(err, session) end)
 oc.open_web()
+oc.view([session], [callback]) -- session table or id, defaults to current session
 
 oc.get_current_session()
 oc.get_current_session_id()

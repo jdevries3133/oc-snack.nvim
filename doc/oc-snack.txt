@@ -65,6 +65,9 @@ No keymaps are installed by default. Example mappings: >
   vim.keymap.set("n", "<leader>ao", function()
     oc.open_web()
   end, { desc = "OpenCode: open web client" })
+  vim.keymap.set("n", "<leader>av", function()
+    oc.view()
+  end, { desc = "OpenCode: view session timeline" })
 <
 ==============================================================================
 COMMANDS                                                  *oc-snack-commands*
@@ -73,6 +76,7 @@ COMMANDS                                                  *oc-snack-commands*
 :OpenCodeSessions        Select an OpenCode session
 :OpenCodeNew             Create a new session in the current directory
 :OpenCodeOpen            Open the current session in the web client
+:OpenCodeView [id]       View the session timeline in the current window
 
 ==============================================================================
 PROMPT BUFFER                                        *oc-snack-prompt-buffer*
@@ -86,6 +90,25 @@ opened in a split window with normal editing and multiple lines.
   :q               Cancel the prompt (closes the split window)
 
 In prompt_visual(), an empty prompt submits just the attached selection.
+
+==============================================================================
+SESSION VIEW                                                *oc-snack-view*
+
+view([session], [callback])
+  Load the whole timeline of `session` (a session table or ID; defaults to
+  the current session) and open it in the current window, replacing the
+  current buffer. No split is created.
+
+  The buffer is a plain, editable markdown scratch buffer with no folds or
+  interactive widgets. It shows the session in chronological order at the
+  readable detail level of the web timeline without raw payloads: user
+  prompts and attachments, assistant responses, compact tool activity
+  summaries (commands, files, searches, result counts, errors), compaction
+  summaries, and timeline markers (model/agent/location switches, idle
+  markers). Reasoning text, full tool outputs, diffs, metadata and raw
+  payloads stay in the web client; use :OpenCodeOpen for exhaustive detail.
+  Code snippets and text can be edited in place, e.g. to tweak a snippet or
+  rework text into the next prompt.
 
 ==============================================================================
 E2E HARNESS                                              *oc-snack-e2e*
@@ -109,6 +132,7 @@ require("oc-snack").prompt_visual([callback]) -- attaches the visual selection
 require("oc-snack").new_session()
 require("oc-snack").select_session([callback])
 require("oc-snack").open_web()
+require("oc-snack").view([session], [callback]) -- opens in the current window
 require("oc-snack").get_current_session()
 require("oc-snack").get_current_session_id()
 require("oc-snack").set_current_session(session)
