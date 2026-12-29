@@ -226,13 +226,15 @@ local function open_prompt_buffer(opts, on_submit)
   local buf = vim.api.nvim_create_buf(true, false)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].swapfile = false
-  vim.bo[buf].filetype = "oc-snack-prompt"
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
 
   vim.cmd("botright split")
   local win = vim.api.nvim_get_current_win()
   vim.api.nvim_win_set_buf(win, buf)
-  vim.wo[win].wrap = true
+  -- Set the filetype after the buffer is shown in the prompt window so
+  -- markdown ftplugins and user FileType autocmds (syntax, wrapping, etc.)
+  -- apply to this window.
+  vim.bo[buf].filetype = "markdown"
 
   local done = false
 

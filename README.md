@@ -85,9 +85,10 @@ the OpenCode service. The harness does not modify your Neovim config.
 | `:OpenCodeOpen`                  | Open the current session in the web client          |
 
 When no prompt text is given (or when `oc.prompt()` / `oc.prompt_visual()` is
-called without text), the prompt is composed in a regular buffer opened in a
-split window. You can use normal and insert mode editing there, including
-multiple lines.
+called without text), the prompt is composed in a regular Markdown buffer
+opened in a split window. You can use normal and insert mode editing there,
+including multiple lines, and your usual Markdown syntax highlighting,
+wrapping, and other FileType settings apply.
 
 - `<C-s>` (insert or normal mode) or `<CR>` (normal mode) submits the prompt.
 - `<C-c>` (or closing the buffer with `:q`) cancels it.

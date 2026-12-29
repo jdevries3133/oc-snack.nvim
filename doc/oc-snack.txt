@@ -77,8 +77,10 @@ COMMANDS                                                  *oc-snack-commands*
 ==============================================================================
 PROMPT BUFFER                                        *oc-snack-prompt-buffer*
 
-When no prompt text is given, the prompt is composed in a regular buffer
-opened in a split window with normal editing and multiple lines.
+When no prompt text is given, the prompt is composed in a regular Markdown
+buffer opened in a split window with normal editing and multiple lines.
+Your Markdown syntax highlighting, wrapping, and other FileType settings
+apply to the prompt buffer.
 
   <C-s>            Submit the prompt (insert or normal mode)
   <CR>             Submit the prompt (normal mode)
