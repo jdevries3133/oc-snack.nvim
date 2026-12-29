@@ -534,7 +534,6 @@ local function submit_worktree_text(text, opts, callback)
           if session_err then
             return fail("Failed to create session in worktree: " .. session_err, session_err)
           end
-          state.session = session
           api.send_prompt(session.id, text, function(prompt_err)
             if prompt_err then
               return fail("Failed to send prompt: " .. prompt_err, prompt_err)
@@ -580,7 +579,8 @@ end
 --- OpenCode's `opencode run --worktree`). With no text, opens the same prompt
 --- buffer UI as `prompt()`. On submit it creates a worktree for the current
 --- project, creates a new session in that worktree, sends the prompt, and runs
---- registered `after_zoing` handlers.
+--- registered `after_zoing` handlers. The current session selection is left
+--- unchanged.
 ---
 --- Options: `text` (submit directly instead of opening the prompt buffer),
 --- `name` / `branch` (worktree name / branch), `from` (source checkout),
