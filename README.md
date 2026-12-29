@@ -123,11 +123,11 @@ into a child session. A zoing follows OpenCode's `worktree` workflow
 new session at that worktree's location, then send the prompt.
 
 `oc.zoing()` opens the same Markdown prompt buffer as `oc.prompt()`. On submit
-it creates the worktree and session, sends the prompt, selects the new session,
-waits for OpenCode to generate the session title (falling back to `nil` if it
-does not arrive within 10 seconds), and invokes registered `after_zoing`
-handlers. Without text, it opens the prompt buffer; `oc.zoing("text")` submits
-directly.
+it creates the worktree and session, sends the prompt, waits for OpenCode to
+generate the session title (falling back to `nil` if it does not arrive within
+10 seconds), and invokes registered `after_zoing` handlers. A zoing is
+fire-and-forget: it leaves the current session selection unchanged. Without
+text, it opens the prompt buffer; `oc.zoing("text")` submits directly.
 
 ```lua
 oc.setup({

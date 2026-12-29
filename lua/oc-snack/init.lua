@@ -571,7 +571,6 @@ local function submit_worktree_text(text, opts, callback)
           if session_err then
             return fail("Failed to create session in worktree: " .. session_err, session_err)
           end
-          state.session = session
           api.send_prompt(session.id, text, function(prompt_err)
             if prompt_err then
               return fail("Failed to send prompt: " .. prompt_err, prompt_err)
@@ -579,9 +578,6 @@ local function submit_worktree_text(text, opts, callback)
             -- OpenCode generates the session title asynchronously after the
             -- first prompt. Wait briefly so after_zoing handlers can use it.
             refresh_session_title(session, function(updated_session)
-              if state.session and state.session.id == session.id then
-                state.session = updated_session
-              end
               notify("Prompt sent to new worktree session: " .. session_name(updated_session))
               local context = {
                 session_id = updated_session.id,
@@ -626,7 +622,7 @@ end
 --- buffer UI as `prompt()`. On submit it creates a worktree for the current
 --- project, creates a new session in that worktree, sends the prompt, waits
 --- briefly for OpenCode to generate the session title, and runs registered
---- `after_zoing` handlers.
+--- `after_zoing` handlers. The current session selection is left unchanged.
 ---
 --- Options: `text` (submit directly instead of opening the prompt buffer),
 --- `name` / `branch` (worktree name / branch), `from` (source checkout),

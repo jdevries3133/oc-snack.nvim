@@ -115,7 +115,8 @@ an OpenCode session fork: OpenCode's `session.fork` / `/fork` / `--fork` copies
 conversation history. A zoing follows OpenCode's `worktree` workflow
 (`opencode run --worktree`): resolve the project location, create a worktree
 (`worktree.create`), create a session at that worktree's directory, send the
-prompt, and run `after_zoing` handlers.
+prompt, and run `after_zoing` handlers. A zoing is fire-and-forget: it leaves
+the current session selection unchanged.
 
 zoing([text_or_opts], [callback])
   With no text, opens the same prompt buffer UI as prompt(). Options include
