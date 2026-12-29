@@ -90,13 +90,17 @@ the OpenCode service. The harness does not modify your Neovim config.
 | `:OpenCodeView [session-id]`     | View the session timeline in the current window     |
 
 When no prompt text is given (or when `oc.prompt()` / `oc.prompt_visual()` is
-called without text), the prompt is composed in a regular Markdown buffer
-opened in a split window. You can use normal and insert mode editing there,
-including multiple lines, and your usual Markdown syntax highlighting,
-wrapping, and other FileType settings apply.
+called without text), the prompt is composed in a temporary Markdown file
+opened in a split window as a regular file buffer. Because it is a real file,
+normal file behavior applies: it shows up in the buffer list and jump list,
+closing the split leaves it available if you accidentally close it, and
+Neovim's usual save/exit behavior (and your personal file-related settings)
+apply. You can use normal and insert mode editing there, including multiple
+lines, and your usual Markdown syntax highlighting, wrapping, and other
+FileType settings apply.
 
 - `<C-s>` (insert or normal mode) or `<CR>` (normal mode) submits the prompt.
-- `<C-c>` (or closing the buffer with `:q`) cancels it.
+- `<C-c>` cancels the prompt and removes the temporary file.
 - In `prompt_visual()`, the selected text and its file location are inserted
   into the prompt buffer immediately as an editable Markdown citation (a
   `path:lines` location followed by a fenced code block). The cursor starts in
@@ -163,9 +167,9 @@ require("oc-snack").setup({
   `$XDG_CONFIG_HOME/opencode/service.json`). You can also set `url`/`password`
   in `setup()`, or use the `OPENCODE_SERVER` / `OPENCODE_SERVER_URL` and
   `OPENCODE_SERVER_PASSWORD` environment variables.
-- **Prompting**: composes multi-line prompts in a scratch prompt buffer, then
-  sends `POST /api/session/:id/prompt`. If no session is selected yet, a new
-  session is created in the current directory first.
+- **Prompting**: composes multi-line prompts in a temporary Markdown file
+  buffer, then sends `POST /api/session/:id/prompt`. If no session is selected
+  yet, a new session is created in the current directory first.
 - **Session picker**: lists top-level, non-archived sessions for the current
   directory (`GET /api/session?directory=...`, falling back to all recent
   sessions when none are found there) and uses `vim.ui.select`, so pickers like

@@ -219,26 +219,22 @@ local function submit_text(text, callback)
   end)
 end
 
--- Open a prompt buffer in a regular split window. Submit with <C-s>
--- (or <CR> in normal mode); cancel with <C-c> or :q.
+-- Open the prompt in a real Markdown file in a regular split window so normal
+-- file behavior applies (buffer list/jumplist, save/exit prompts, swap files,
+-- filetype detection, etc.). Submit with <C-s> (or <CR> in normal mode);
+-- cancel with <C-c>.
 ---@param opts { title?: string, allow_empty?: boolean, content?: string[] }
 ---@param on_submit fun(text: string)
 local function open_prompt_buffer(opts, on_submit)
-  local buf = vim.api.nvim_create_buf(true, false)
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].swapfile = false
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, opts.content or { "" })
+  local path = vim.fn.tempname() .. ".md"
+  vim.fn.writefile(opts.content or { "" }, path)
 
-  vim.cmd("botright split")
+  vim.cmd("botright split " .. vim.fn.fnameescape(path))
   local win = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_set_buf(win, buf)
+  local buf = vim.api.nvim_get_current_buf()
   local last_line = vim.api.nvim_buf_line_count(buf)
   local last_text = vim.api.nvim_buf_get_lines(buf, last_line - 1, last_line, false)[1] or ""
   pcall(vim.api.nvim_win_set_cursor, win, { last_line, #last_text })
-  -- Set the filetype after the buffer is shown in the prompt window so
-  -- markdown ftplugins and user FileType autocmds (syntax, wrapping, etc.)
-  -- apply to this window.
-  vim.bo[buf].filetype = "markdown"
 
   local done = false
 
@@ -249,6 +245,7 @@ local function open_prompt_buffer(opts, on_submit)
     if vim.api.nvim_buf_is_valid(buf) then
       pcall(vim.api.nvim_buf_delete, buf, { force = true })
     end
+    pcall(os.remove, path)
   end
 
   local function cancel()

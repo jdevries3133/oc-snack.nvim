@@ -81,15 +81,17 @@ COMMANDS                                                  *oc-snack-commands*
 ==============================================================================
 PROMPT BUFFER                                        *oc-snack-prompt-buffer*
 
-When no prompt text is given, the prompt is composed in a regular Markdown
-buffer opened in a split window with normal editing and multiple lines.
-Your Markdown syntax highlighting, wrapping, and other FileType settings
-apply to the prompt buffer.
+When no prompt text is given, the prompt is composed in a temporary Markdown
+file opened in a split window as a regular file buffer with normal editing
+and multiple lines. Because it is a real file, normal file behavior applies:
+it is listed in the buffer list/jump list, closing the split leaves it
+available if you accidentally close it, and the usual save/exit behavior and
+your personal file-related settings apply. Your Markdown syntax highlighting,
+wrapping, and other FileType settings apply to the prompt buffer.
 
   <C-s>            Submit the prompt (insert or normal mode)
   <CR>             Submit the prompt (normal mode)
-  <C-c>            Cancel the prompt (insert or normal mode)
-  :q               Cancel the prompt (closes the split window)
+  <C-c>            Cancel the prompt and remove the temporary file
 
 In prompt_visual(), the selected text and its file location are inserted into
 the prompt buffer immediately as editable Markdown: a `path:lines` location
