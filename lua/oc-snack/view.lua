@@ -62,20 +62,30 @@ local function format_model(model)
   return base
 end
 
+local function format_count(value)
+  local text = string.format("%d", value)
+  local sign = ""
+  if text:sub(1, 1) == "-" then
+    sign, text = "-", text:sub(2)
+  end
+  local grouped = text:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+  return sign .. grouped
+end
+
 local function format_usage(tokens, cost)
   local parts = {}
   if type(tokens) == "table" then
     if type(tokens.input) == "number" then
-      table.insert(parts, string.format("%d in", tokens.input))
+      table.insert(parts, format_count(tokens.input) .. " in")
     end
     if type(tokens.output) == "number" then
-      table.insert(parts, string.format("%d out", tokens.output))
+      table.insert(parts, format_count(tokens.output) .. " out")
     end
     if type(tokens.reasoning) == "number" and tokens.reasoning > 0 then
-      table.insert(parts, string.format("%d reasoning", tokens.reasoning))
+      table.insert(parts, format_count(tokens.reasoning) .. " reasoning")
     end
     if type(tokens.cache) == "table" and type(tokens.cache.read) == "number" then
-      table.insert(parts, string.format("%d cache read", tokens.cache.read))
+      table.insert(parts, format_count(tokens.cache.read) .. " cache read")
     end
   end
   local formatted_cost = format_cost(cost)
