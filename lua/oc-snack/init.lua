@@ -400,6 +400,7 @@ local function format_citation(source_buf, selection, start_line, end_line)
   end
   table.insert(lines, fence)
   table.insert(lines, "")
+  table.insert(lines, "")
   return lines
 end
 
