@@ -2,7 +2,7 @@
 ---
 --- OpenCode runs a background service and stores its endpoint and password in
 --- `$XDG_STATE_HOME/opencode/service.json` (or `~/.local/state/opencode`).
---- Requests are made with curl so the plugin has no Lua dependencies.
+--- Requests are made with `vim.net.request()` so the plugin has no Lua dependencies.
 
 local M = {}
 
@@ -144,97 +144,122 @@ function M.request(method, path, body, callback, opts)
     return
   end
 
-  if vim.fn.executable("curl") == 0 then
+  if type(vim.net) ~= "table" or type(vim.net.request) ~= "function" then
     vim.schedule(function()
-      callback("`curl` is required to talk to OpenCode but was not found in PATH")
+      callback("Neovim 0.12 or newer is required to talk to OpenCode (vim.net.request is unavailable)")
     end)
     return
   end
 
   local timeout = tonumber(opts.timeout or (M.options or {}).timeout or DEFAULT_TIMEOUT) or DEFAULT_TIMEOUT
-  local cmd = {
-    "curl",
-    "-sS",
-    "--connect-timeout",
-    "5",
-    "--max-time",
-    string.format("%.3f", timeout / 1000),
-    "-X",
-    method,
-    "-H",
-    "Accept: application/json",
-    "-H",
-    "Content-Type: application/json",
-    "-w",
-    "\n__OC_SNACK_STATUS__%{http_code}",
-    "--url",
-    endpoint.url .. path,
+  local headers = {
+    Accept = "application/json",
+    ["Content-Type"] = "application/json",
   }
-
   if endpoint.auth then
-    vim.list_extend(cmd, { "-H", "Authorization: " .. endpoint.auth })
+    headers.Authorization = endpoint.auth
   end
 
-  local stdin
+  local request_opts = {
+    headers = headers,
+    -- Do not retry automatically: retrying a POST could queue a duplicate prompt.
+    retry = 0,
+  }
   if body ~= nil then
-    vim.list_extend(cmd, { "--data-binary", "@-" })
-    stdin = vim.json.encode(body)
+    request_opts.body = vim.json.encode(body)
   end
 
-  local function finish(result)
+  local finished = false
+  local timer
+  local job
+
+  local function finish(err, data, status)
+    if finished then
+      return
+    end
+    finished = true
+    if timer then
+      local handle = timer
+      timer = nil
+      pcall(function()
+        handle:stop()
+        handle:close()
+      end)
+    end
     vim.schedule(function()
-      if result.code ~= 0 then
-        local message = trim(result.stderr or "")
-        if message == "" then
-          message = "curl exited with code " .. tostring(result.code)
-        elseif message:lower():find("failed to connect", 1, true) then
-          message = message .. " (is OpenCode running? try `opencode service start`)"
-        end
-        callback(message)
-        return
-      end
-
-      local stdout = result.stdout or ""
-      local marker = "\n__OC_SNACK_STATUS__"
-      local marker_start = stdout:find(marker, 1, true)
-      local raw_body
-      local status
-      if marker_start then
-        raw_body = stdout:sub(1, marker_start - 1)
-        status = tonumber(stdout:sub(marker_start + #marker))
-      else
-        raw_body = stdout
-        status = 0
-      end
-
-      if not status or status == 0 then
-        callback("Unexpected response from OpenCode server")
-        return
-      end
-
-      local decoded
-      if raw_body and trim(raw_body) ~= "" then
-        local ok, value = pcall(vim.json.decode, raw_body)
-        if ok then
-          decoded = value
-        end
-      end
-
-      if status < 200 or status >= 300 then
-        callback(error_from_response(status, decoded, raw_body), decoded, status)
-        return
-      end
-
-      callback(nil, decoded, status)
+      callback(err, data, status)
     end)
   end
 
-  local ok, proc = pcall(vim.system, cmd, { text = true, stdin = stdin }, finish)
+  local function on_response(err, response)
+    local status = response and tonumber(response.status) or nil
+    local raw_body = response and type(response.body) == "string" and response.body or ""
+
+    if err then
+      if status and status >= 400 then
+        local decoded
+        if trim(raw_body) ~= "" then
+          local ok, value = pcall(vim.json.decode, raw_body)
+          if ok then
+            decoded = value
+          end
+        end
+        finish(error_from_response(status, decoded, raw_body), decoded, status)
+        return
+      end
+      local message = trim(tostring(err))
+      if message == "" then
+        message = "request failed"
+      elseif message:lower():find("failed to connect", 1, true) and not message:find("opencode service start", 1, true) then
+        message = message .. " (is OpenCode running? try `opencode service start`)"
+      end
+      finish(message)
+      return
+    end
+
+    if not status or status == 0 then
+      finish("Unexpected response from OpenCode server")
+      return
+    end
+
+    local decoded
+    if trim(raw_body) ~= "" then
+      local ok, value = pcall(vim.json.decode, raw_body)
+      if ok then
+        decoded = value
+      end
+    end
+
+    if status < 200 or status >= 300 then
+      finish(error_from_response(status, decoded, raw_body), decoded, status)
+      return
+    end
+
+    finish(nil, decoded, status)
+  end
+
+  local ok, result = pcall(vim.net.request, method, endpoint.url .. path, request_opts, on_response)
   if not ok then
-    vim.schedule(function()
-      callback(tostring(proc))
-    end)
+    finish(tostring(result))
+    return
   end
+  job = result
+  if finished then
+    return
+  end
+
+  timer = vim.defer_fn(function()
+    timer = nil
+    if finished then
+      return
+    end
+    if job and type(job.close) == "function" then
+      pcall(function()
+        job:close()
+      end)
+    end
+    finish("Request timed out after " .. tostring(timeout) .. " ms")
+  end, timeout)
 end
 
 return M
