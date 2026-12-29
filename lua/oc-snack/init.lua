@@ -295,6 +295,17 @@ local function open_prompt_buffer(opts, on_submit)
     silent = true,
     desc = "OpenCode: cancel prompt",
   })
+
+  -- Start in insert mode so the buffer behaves like a regular prompt.
+  vim.schedule(function()
+    if
+      not done
+      and vim.api.nvim_win_is_valid(win)
+      and vim.api.nvim_get_current_win() == win
+    then
+      vim.cmd("startinsert!")
+    end
+  end)
 end
 
 --- Submit a prompt to the current session (creating one if needed).
