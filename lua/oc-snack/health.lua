@@ -5,11 +5,18 @@ local M = {}
 function M.check()
   vim.health.start("oc-snack")
 
-  if vim.fn.has("nvim-0.12") == 1 then
+  if vim.fn.has("nvim-0.13") == 1 then
     local version = vim.version()
     vim.health.ok(("Neovim %d.%d.%d"):format(version.major, version.minor, version.patch))
   else
-    vim.health.error("Neovim 0.12 or newer is required")
+    vim.health.error("Neovim 0.13 or newer is required")
+    return
+  end
+
+  if type(vim.async) == "table" then
+    vim.health.ok("vim.async is available")
+  else
+    vim.health.error("vim.async is not available")
     return
   end
 

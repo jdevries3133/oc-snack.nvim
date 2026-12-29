@@ -455,6 +455,43 @@ function M.prompt_visual(callback)
   end)
 end
 
+local TITLE_POLL_INTERVAL_MS = 250
+local TITLE_WAIT_TIMEOUT_MS = 10000
+
+local function has_title(session)
+  return type(session) == "table"
+    and type(session.title) == "string"
+    and session.title ~= ""
+end
+
+local function wait_for_session_title(session)
+  local latest = session
+  local deadline = vim.uv.now() + TITLE_WAIT_TIMEOUT_MS
+  while true do
+    local ok, err, fetched = vim.async.pawait(2, api.get_session, session.id)
+    if ok and not err and type(fetched) == "table" then
+      latest = fetched
+      if has_title(fetched) then
+        return fetched
+      end
+    end
+    if vim.uv.now() >= deadline then
+      return latest
+    end
+    vim.async.sleep(TITLE_POLL_INTERVAL_MS)
+  end
+end
+
+local function refresh_session_title(session, callback)
+  if has_title(session) then
+    return callback(session)
+  end
+
+  vim.async.run(function()
+    callback(wait_for_session_title(session))
+  end)
+end
+
 local function configured_after_zoing_handlers()
   local handlers = {}
   local configured = M.config.hooks and M.config.hooks.after_zoing
@@ -539,19 +576,27 @@ local function submit_worktree_text(text, opts, callback)
             if prompt_err then
               return fail("Failed to send prompt: " .. prompt_err, prompt_err)
             end
-            notify("Prompt sent to new worktree session: " .. session_name(session))
-            local context = {
-              session_id = session.id,
-              directory = effective_directory,
-              prompt = text,
-              previous_session_id = previous_session and previous_session.id or nil,
-              location = location,
-              project = project,
-            }
-            run_after_zoing(context)
-            if callback then
-              callback(nil, session, context)
-            end
+            -- OpenCode generates the session title asynchronously after the
+            -- first prompt. Wait briefly so after_zoing handlers can use it.
+            refresh_session_title(session, function(updated_session)
+              if state.session and state.session.id == session.id then
+                state.session = updated_session
+              end
+              notify("Prompt sent to new worktree session: " .. session_name(updated_session))
+              local context = {
+                session_id = updated_session.id,
+                title = has_title(updated_session) and updated_session.title or nil,
+                directory = effective_directory,
+                prompt = text,
+                previous_session_id = previous_session and previous_session.id or nil,
+                location = location,
+                project = project,
+              }
+              run_after_zoing(context)
+              if callback then
+                callback(nil, updated_session, context)
+              end
+            end)
           end)
         end)
       end
@@ -579,8 +624,9 @@ end
 --- Prompt in a new OpenCode session in a new worktree (equivalent to
 --- OpenCode's `opencode run --worktree`). With no text, opens the same prompt
 --- buffer UI as `prompt()`. On submit it creates a worktree for the current
---- project, creates a new session in that worktree, sends the prompt, and runs
---- registered `after_zoing` handlers.
+--- project, creates a new session in that worktree, sends the prompt, waits
+--- briefly for OpenCode to generate the session title, and runs registered
+--- `after_zoing` handlers.
 ---
 --- Options: `text` (submit directly instead of opening the prompt buffer),
 --- `name` / `branch` (worktree name / branch), `from` (source checkout),

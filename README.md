@@ -7,7 +7,7 @@ that you can bind however you like.
 
 ## Requirements
 
-- Neovim 0.12+ (uses `vim.net.request`, `vim.json`, `vim.base64`, and `vim.ui`)
+- Neovim 0.13+ (uses `vim.async`, `vim.net.request`, `vim.json`, `vim.base64`, and `vim.ui`)
 - OpenCode V2 with its background service available (start it with
   `opencode service start` if needed)
 
@@ -124,14 +124,17 @@ new session at that worktree's location, then send the prompt.
 
 `oc.zoing()` opens the same Markdown prompt buffer as `oc.prompt()`. On submit
 it creates the worktree and session, sends the prompt, selects the new session,
-and invokes registered `after_zoing` handlers. Without text, it opens the
-prompt buffer; `oc.zoing("text")` submits directly.
+waits for OpenCode to generate the session title (falling back to `nil` if it
+does not arrive within 10 seconds), and invokes registered `after_zoing`
+handlers. Without text, it opens the prompt buffer; `oc.zoing("text")` submits
+directly.
 
 ```lua
 oc.setup({
   hooks = {
     after_zoing = function(ctx)
       -- ctx.session_id: new OpenCode session id
+      -- ctx.title: session title (OpenCode-generated after the prompt, or opts.title)
       -- ctx.directory: session directory (worktree + subfolder)
       -- ctx.prompt: submitted prompt text
       -- ctx.previous_session_id: prior selection id (soft link)
@@ -246,8 +249,8 @@ require("oc-snack").setup({
   `POST /api/session`.
 - **Zoing**: resolves the current directory's project with `GET /api/location`,
   creates a worktree with `POST /api/worktree`, creates a session at the
-  worktree's directory with `POST /api/session`, sends the prompt, then runs
-  `after_zoing` handlers.
+  worktree's directory with `POST /api/session`, sends the prompt, fetches the
+  generated session title, then runs `after_zoing` handlers.
 - **Web client**: opens `/session/<id>` (plus the local password when
   `web.include_password` is enabled) using `vim.ui.open`.
 - **Timeline view**: follows message pagination to load the full session and

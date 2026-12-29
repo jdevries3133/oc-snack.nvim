@@ -146,7 +146,7 @@ function M.request(method, path, body, callback, opts)
 
   if type(vim.net) ~= "table" or type(vim.net.request) ~= "function" then
     vim.schedule(function()
-      callback("Neovim 0.12 or newer is required to talk to OpenCode (vim.net.request is unavailable)")
+      callback("Neovim 0.13 or newer is required to talk to OpenCode (vim.net.request is unavailable)")
     end)
     return
   end
